@@ -20,25 +20,36 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-
-cd "$REPO_ROOT/flutter_inappwebview_android/android"
+EXAMPLE_DIR="$REPO_ROOT/flutter_inappwebview_android/example"
+ANDROID_DIR="$REPO_ROOT/flutter_inappwebview_android/android"
 
 AAR_VERSION="1.2.0-beta.4"
-PREBUILT_DIR="prebuilt/release"
+PREBUILT_DIR="$ANDROID_DIR/prebuilt/release"
 MAVEN_DIR="${PREBUILT_DIR}/maven-local/i/a/${AAR_VERSION}"
 AAR_BASENAME="flutter_inappwebview_android-release"
+AAR_OUTPUT="$EXAMPLE_DIR/build/flutter_inappwebview_android/outputs/aar/${AAR_BASENAME}.aar"
 
-echo "=== Building Android AAR (assembleRelease) ==="
-./gradlew assembleRelease
+echo "=== Preparing Flutter Android example build environment ==="
+cd "$EXAMPLE_DIR"
+export FLUTTER_INAPPWEBVIEW_ANDROID_FROM_SOURCE=1
+flutter build apk --release --config-only
+
+echo "=== Building Android AAR (:flutter_inappwebview_android:assembleRelease) ==="
+"$EXAMPLE_DIR/android/gradlew" -p "$EXAMPLE_DIR/android" :flutter_inappwebview_android:assembleRelease
+
+if [[ ! -f "$AAR_OUTPUT" ]]; then
+  echo "Expected AAR not found at $AAR_OUTPUT" >&2
+  exit 1
+fi
 
 echo "=== Copying AAR to prebuilt/ ==="
 mkdir -p "$PREBUILT_DIR" "$MAVEN_DIR"
 
 # Flat copy (used by build.gradle to detect whether prebuilt is available)
-cp "build/outputs/aar/${AAR_BASENAME}.aar" "${PREBUILT_DIR}/${AAR_BASENAME}.aar"
+cp -f "$AAR_OUTPUT" "${PREBUILT_DIR}/${AAR_BASENAME}.aar"
 
 # Maven-local copy (used to resolve the `i:a:VERSION` coordinate)
-cp "build/outputs/aar/${AAR_BASENAME}.aar" "${MAVEN_DIR}/a-${AAR_VERSION}.aar"
+cp -f "$AAR_OUTPUT" "${MAVEN_DIR}/a-${AAR_VERSION}.aar"
 
 # Generate minimal POM for the Maven-local repo
 cat > "${MAVEN_DIR}/a-${AAR_VERSION}.pom" <<POMEOF

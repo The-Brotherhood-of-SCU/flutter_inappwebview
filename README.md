@@ -105,14 +105,12 @@ flutter build windows --release
 
 ### Regenerating the prebuilts
 
-When you change the native code, regenerate the prebuilts with the scripts
-under each plugin's `tool/` directory:
+When you change the native code, regenerate the prebuilts with the script
+for each platform:
 
 ```bash
 # Android (requires JDK + Android SDK + Flutter SDK)
-bash flutter_inappwebview_android/tool/prebuild_android.sh
-# or on Windows:
-pwsh flutter_inappwebview_android/tool/prebuild_android.ps1
+bash tool/prebuild_android.sh
 
 # Windows (requires Visual Studio with C++ workload, CMake >= 3.14, NuGet)
 pwsh flutter_inappwebview_windows/tool/prebuild_windows.ps1

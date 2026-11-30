@@ -1,5 +1,5 @@
-group 'com.pichillilorenzo.flutter_inappwebview_android'
-version '1.0-SNAPSHOT'
+group = 'com.pichillilorenzo.flutter_inappwebview_android'
+version = '1.0-SNAPSHOT'
 
 buildscript {
     repositories {
@@ -8,7 +8,7 @@ buildscript {
     }
 
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.13.1'
+        classpath 'com.android.tools.build:gradle:9.1.0'
     }
 }
 
@@ -65,7 +65,7 @@ if (usePrebuiltAar) {
     // the same package. The AAR (consumed via Maven) supplies its own
     // manifest + namespace.
     if (project.android.hasProperty("namespace")) {
-        android.namespace 'com.pichillilorenzo.flutter_inappwebview_android.prebuilt_stub'
+        android.namespace = 'com.pichillilorenzo.flutter_inappwebview_android.prebuilt_stub'
     }
     // Source the prebuilt AAR via Maven coordinates — `api` so the
     // consuming app sees the prebuilt's classes on its compile classpath
@@ -78,11 +78,8 @@ if (usePrebuiltAar) {
 }
 
 // When the prebuilt AAR is in use, suppress source compilation and swap our
-// own AndroidManifest.xml for an empty stub. The original manifest carries
-// `package="com.pichillilorenzo.flutter_inappwebview_android"` which AGP 7+
-// rejects (`Setting the namespace via the package attribute in the source
-// AndroidManifest.xml is no longer supported`). The prebuilt AAR (consumed
-// via Maven above) supplies the real manifest + namespace + classes.
+// own AndroidManifest.xml for an empty stub so AGP does not merge duplicate
+// activities/resources from src/main alongside the bundled AAR.
 if (usePrebuiltAar) {
     def stub = file('src/main/AndroidManifest.xml.bak_stub')
     if (!stub.exists()) {
@@ -105,12 +102,16 @@ android {
         if (usePrebuiltAar) {
             // Placeholder when prebuilt AAR is consumed via Maven — the real
             // namespace comes from the bundled AAR's manifest.
-            namespace 'com.pichillilorenzo.flutter_inappwebview_android.prebuilt_stub'
+            namespace = 'com.pichillilorenzo.flutter_inappwebview_android.prebuilt_stub'
         } else {
-            namespace 'com.pichillilorenzo.flutter_inappwebview_android'
+            namespace = 'com.pichillilorenzo.flutter_inappwebview_android'
         }
     }
     compileSdk = flutter.compileSdkVersion
+
+    buildFeatures {
+        buildConfig = false
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -118,13 +119,13 @@ android {
     }
 
     defaultConfig {
-        minSdkVersion 19
+        minSdk = 24
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
         vectorDrawables.useSupportLibrary = true
         consumerProguardFiles 'proguard-rules.pro'
     }
-    lintOptions {
+    lint {
         disable 'InvalidPackage'
     }
     buildTypes {
@@ -137,12 +138,13 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
-    dependencies {
-        implementation 'androidx.webkit:webkit:1.14.0'
-        implementation 'androidx.browser:browser:1.9.0'
-        implementation 'androidx.appcompat:appcompat:1.7.1'
-        implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.2.0'
-    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.18.0'
+    implementation 'androidx.browser:browser:1.10.0'
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.2.0'
 }
 
 // When the prebuilt AAR is in use, the prebuilt Maven repo's published AAR
