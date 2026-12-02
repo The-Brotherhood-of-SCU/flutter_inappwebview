@@ -27,53 +27,27 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
   }
 
+  void setViewport(WidgetTester tester, Size size) {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
   testWidgets('test_all_screens_mobile_no_overflow', (tester) async {
-    final errors = <FlutterErrorDetails>[];
-    final previousOnError = FlutterError.onError;
-    FlutterError.onError = (details) {
-      final message = details.exceptionAsString();
-      final stack = details.stack?.toString() ?? '';
-      if (stack.contains('RenderViewportBase.visitChildrenForSemantics') ||
-          message.contains('semantics.parentDataDirty')) {
-        return;
-      }
-      errors.add(details);
-    };
-
-    void assertNoErrors(String label) {
-      if (errors.isEmpty) {
-        return;
-      }
-      final messages = errors
-          .map((detail) => detail.exceptionAsString())
-          .join('\n');
-      errors.clear();
-      fail('Unexpected Flutter errors detected in $label:\n$messages');
-    }
-
-    addTearDown(() async {
-      FlutterError.onError = previousOnError;
-      tester.binding.window.clearPhysicalSizeTestValue();
-      tester.binding.window.clearDevicePixelRatioTestValue();
-    });
-
-    const size = Size(360, 700);
-    tester.binding.window.physicalSizeTestValue = size;
-    tester.binding.window.devicePixelRatioTestValue = 1.0;
-
+    setViewport(tester, const Size(360, 700));
     await pumpScreen(tester, const MaterialApp(home: SupportMatrixScreen()));
-    assertNoErrors('SupportMatrixScreen');
+    expect(tester.takeException(), isNull, reason: 'SupportMatrixScreen');
     await clearScreen(tester);
 
     await pumpScreen(
       tester,
       const MaterialApp(home: PlatformComparisonScreen()),
     );
-    assertNoErrors('PlatformComparisonScreen');
+    expect(tester.takeException(), isNull, reason: 'PlatformComparisonScreen');
     await clearScreen(tester);
 
     await pumpScreen(tester, const MaterialApp(home: CookieManagerScreen()));
-    assertNoErrors('CookieManagerScreen');
+    expect(tester.takeException(), isNull, reason: 'CookieManagerScreen');
     await clearScreen(tester);
 
     await pumpScreen(
@@ -85,35 +59,12 @@ void main() {
         ),
       ),
     );
-    assertNoErrors('ServiceControllersScreen');
+    expect(tester.takeException(), isNull, reason: 'ServiceControllersScreen');
     await clearScreen(tester);
-
-    FlutterError.onError = previousOnError;
-    assertNoErrors('mobile layout');
   });
 
   testWidgets('test_all_screens_tablet_layout', (tester) async {
-    final errors = <FlutterErrorDetails>[];
-    final previousOnError = FlutterError.onError;
-    FlutterError.onError = (details) {
-      final message = details.exceptionAsString();
-      final stack = details.stack?.toString() ?? '';
-      if (stack.contains('RenderViewportBase.visitChildrenForSemantics') ||
-          message.contains('semantics.parentDataDirty')) {
-        return;
-      }
-      errors.add(details);
-    };
-
-    addTearDown(() async {
-      FlutterError.onError = previousOnError;
-      tester.binding.window.clearPhysicalSizeTestValue();
-      tester.binding.window.clearDevicePixelRatioTestValue();
-    });
-
-    const size = Size(800, 900);
-    tester.binding.window.physicalSizeTestValue = size;
-    tester.binding.window.devicePixelRatioTestValue = 1.0;
+    setViewport(tester, const Size(800, 900));
 
     await pumpScreen(tester, const MaterialApp(home: SupportMatrixScreen()));
     expect(find.byKey(const Key('support_matrix_summary_row')), findsOneWidget);
@@ -156,13 +107,5 @@ void main() {
       findsOneWidget,
     );
     await clearScreen(tester);
-
-    FlutterError.onError = previousOnError;
-    if (errors.isNotEmpty) {
-      final messages = errors
-          .map((detail) => detail.exceptionAsString())
-          .join('\n');
-      fail('Unexpected Flutter errors detected:\n$messages');
-    }
   });
 }

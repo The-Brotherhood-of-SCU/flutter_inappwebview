@@ -1236,14 +1236,24 @@ class WindowsInAppWebViewController extends PlatformInAppWebViewController
                     // ignore: deprecated_member_use_from_same_package
                     webviewParams!.androidOnPermissionRequest != null)) ||
             _inAppBrowserEventHandler != null) {
-          String origin = call.arguments["origin"];
-          List<String> resources = call.arguments["resources"].cast<String>();
+          final arguments = (call.arguments as Map).cast<String, dynamic>();
+          final rawResources =
+              arguments['resources'] as List<dynamic>? ?? const [];
+          final permissionRequest = PermissionRequest.fromMap(arguments)!;
+          // The native response applies to the whole request. Use its default
+          // denial when any requested permission is unknown.
+          if (permissionRequest.resources.isEmpty ||
+              permissionRequest.resources.length != rawResources.length ||
+              permissionRequest.resources.contains(
+                PermissionResourceType.UNKNOWN,
+              )) {
+            return null;
+          }
 
-          Map<String, dynamic> arguments = call.arguments
-              .cast<String, dynamic>();
-          PermissionRequest permissionRequest = PermissionRequest.fromMap(
-            arguments,
-          )!;
+          final origin = arguments['origin'] as String;
+          final resources = rawResources
+              .map((value) => value.toString())
+              .toList();
 
           if (webviewParams != null) {
             if (webviewParams!.onPermissionRequest != null)

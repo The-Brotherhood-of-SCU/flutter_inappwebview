@@ -19,6 +19,7 @@ import com.pichillilorenzo.flutter_inappwebview_android.types.WebResourceRespons
 
 import java.io.ByteArrayInputStream;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 
 import io.flutter.plugin.common.MethodChannel;
 
@@ -28,7 +29,7 @@ public class ServiceWorkerManager implements Disposable {
   public static final String METHOD_CHANNEL_NAME = "com.pichillilorenzo/flutter_inappwebview_serviceworkercontroller";
 
   @Nullable
-  public ServiceWorkerChannelDelegate channelDelegate;
+  public volatile ServiceWorkerChannelDelegate channelDelegate;
   @Nullable
   public static ServiceWorkerControllerCompat serviceWorkerController;
   @Nullable
@@ -58,12 +59,16 @@ public class ServiceWorkerManager implements Disposable {
           WebResourceRequestExt requestExt = WebResourceRequestExt.fromWebResourceRequest(request);
 
           WebResourceResponseExt response = null;
-          if (channelDelegate != null) {
+          ServiceWorkerChannelDelegate delegate = channelDelegate;
+          if (delegate != null) {
             try {
-              response = channelDelegate.shouldInterceptRequest(requestExt);
+              response = delegate.shouldInterceptRequest(requestExt);
+            } catch (CancellationException e) {
+              return new WebResourceResponse("", "", null);
             } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
               Log.e(LOG_TAG, "", e);
-              return null;
+              return new WebResourceResponse("", "", null);
             }
           }
 

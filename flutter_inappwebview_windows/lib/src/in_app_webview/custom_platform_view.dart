@@ -319,8 +319,13 @@ class _CustomPlatformViewState extends State<CustomPlatformView>
 
     _controller.initialize(
       onPlatformViewCreated: (id) {
+        if (!mounted) {
+          return;
+        }
         widget.onPlatformViewCreated?.call(id);
-        setState(() {});
+        if (mounted) {
+          setState(() {});
+        }
       },
       arguments: widget.creationParams,
     );
@@ -344,6 +349,9 @@ class _CustomPlatformViewState extends State<CustomPlatformView>
     });
 
     _cursorSubscription = _controller._cursor.listen((cursor) {
+      if (!mounted) {
+        return;
+      }
       setState(() {
         _cursor = cursor;
       });
@@ -394,7 +402,7 @@ class _CustomPlatformViewState extends State<CustomPlatformView>
                   if (!_focusNode.hasFocus) {
                     _focusNode.requestFocus();
                     Future.delayed(const Duration(milliseconds: 50), () {
-                      if (!_focusNode.hasFocus) {
+                      if (mounted && !_focusNode.hasFocus) {
                         _focusNode.requestFocus();
                       }
                     });
@@ -501,30 +509,38 @@ class _CustomPlatformViewState extends State<CustomPlatformView>
   }
 
   void _reportSurfaceSize() async {
-    final box = _key.currentContext?.findRenderObject() as RenderBox?;
-    if (box != null) {
-      await _controller.ready;
-      unawaited(
-        _controller._setSize(
-          box.size,
-          widget.scaleFactor ?? window.devicePixelRatio,
-        ),
-      );
+    await _controller.ready;
+    if (!mounted) {
+      return;
     }
+    final box = _key.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) {
+      return;
+    }
+    unawaited(
+      _controller._setSize(
+        box.size,
+        widget.scaleFactor ?? window.devicePixelRatio,
+      ),
+    );
   }
 
   void _reportWidgetPosition() async {
-    final box = _key.currentContext?.findRenderObject() as RenderBox?;
-    if (box != null) {
-      await _controller.ready;
-      final position = box.localToGlobal(Offset.zero);
-      unawaited(
-        _controller._setPosition(
-          position,
-          widget.scaleFactor ?? window.devicePixelRatio,
-        ),
-      );
+    await _controller.ready;
+    if (!mounted) {
+      return;
     }
+    final box = _key.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) {
+      return;
+    }
+    final position = box.localToGlobal(Offset.zero);
+    unawaited(
+      _controller._setPosition(
+        position,
+        widget.scaleFactor ?? window.devicePixelRatio,
+      ),
+    );
   }
 
   @override

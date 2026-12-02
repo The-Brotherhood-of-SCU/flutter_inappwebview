@@ -52,6 +52,9 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 
 import javax.net.ssl.SSLHandshakeException;
@@ -62,6 +65,8 @@ public class Util {
 
   static final String LOG_TAG = "Util";
   public static final String ANDROID_ASSET_URL = "file:///android_asset/";
+  // The WebView resource thread cannot wait indefinitely on a Dart callback.
+  private static final long RESOURCE_CALLBACK_TIMEOUT_SECONDS = 5;
 
   private Util() {}
 
@@ -99,15 +104,37 @@ public class Util {
   public static <T> T invokeMethodAndWaitResult(final @NonNull MethodChannel channel,
                                                 final @NonNull String method, final @Nullable Object arguments,
                                                 final @NonNull SyncBaseCallbackResultImpl<T> callback) throws InterruptedException {
-    Handler handler = new Handler(Looper.getMainLooper());
-    handler.post(new Runnable() {
-      @Override
-      public void run() {
-        channel.invokeMethod(method, arguments, callback);
+    Looper mainLooper = Looper.getMainLooper();
+    if (Looper.myLooper() == mainLooper) {
+      callback.cancel();
+      Log.w(LOG_TAG, "Cannot wait for resource callback on the main thread: " + method);
+      throw new CancellationException();
+    }
+    Handler handler = new Handler(mainLooper);
+    Runnable invoke = () -> {
+      if (!callback.isComplete()) {
+        try {
+          channel.invokeMethod(method, arguments, callback);
+        } catch (RuntimeException e) {
+          callback.cancel();
+          Log.w(LOG_TAG, "Could not dispatch resource callback: " + method, e);
+        }
       }
-    });
-    callback.latch.await();
-    return callback.result;
+    };
+    try {
+      if (!handler.post(invoke)) {
+        callback.cancel();
+      }
+      return callback.awaitResult(RESOURCE_CALLBACK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    } catch (TimeoutException e) {
+      Log.w(LOG_TAG, "Resource callback timed out: " + method);
+      throw new CancellationException();
+    } catch (InterruptedException e) {
+      callback.cancel();
+      throw e;
+    } finally {
+      handler.removeCallbacks(invoke);
+    }
   }
 
   @Nullable

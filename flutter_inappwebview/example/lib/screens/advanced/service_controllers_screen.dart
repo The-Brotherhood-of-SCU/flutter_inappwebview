@@ -817,31 +817,27 @@ class _ServiceControllersScreenState extends State<ServiceControllersScreen> {
     );
   }
 
-  Widget _buildServiceWorkerSection() {
-    final supportedPlatforms = SupportChecker.getSupportedPlatformsForClass(
-      '$ServiceWorkerController',
+  Widget _buildControllerTitle(String className) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(className, style: const TextStyle(fontWeight: FontWeight.bold)),
+        SupportBadgesRow(
+          supportedPlatforms: SupportChecker.getSupportedPlatformsForClass(
+            className,
+          ),
+          compact: true,
+        ),
+      ],
     );
+  }
 
+  Widget _buildServiceWorkerSection() {
     return Card(
       child: ExpansionTile(
-        title: Row(
-          children: [
-            Text(
-              '$ServiceWorkerController',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SupportBadgesRow(
-                  supportedPlatforms: supportedPlatforms,
-                  compact: true,
-                ),
-              ),
-            ),
-          ],
-        ),
+        title: _buildControllerTitle('$ServiceWorkerController'),
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
@@ -1029,30 +1025,9 @@ class _ServiceControllersScreenState extends State<ServiceControllersScreen> {
   }
 
   Widget _buildProxyControllerSection() {
-    final supportedPlatforms = SupportChecker.getSupportedPlatformsForClass(
-      '$ProxyController',
-    );
-
     return Card(
       child: ExpansionTile(
-        title: Row(
-          children: [
-            Text(
-              '$ProxyController',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SupportBadgesRow(
-                  supportedPlatforms: supportedPlatforms,
-                  compact: true,
-                ),
-              ),
-            ),
-          ],
-        ),
+        title: _buildControllerTitle('$ProxyController'),
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
@@ -1151,30 +1126,9 @@ class _ServiceControllersScreenState extends State<ServiceControllersScreen> {
   }
 
   Widget _buildTracingControllerSection() {
-    final supportedPlatforms = SupportChecker.getSupportedPlatformsForClass(
-      '$TracingController',
-    );
-
     return Card(
       child: ExpansionTile(
-        title: Row(
-          children: [
-            Text(
-              '$TracingController',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SupportBadgesRow(
-                  supportedPlatforms: supportedPlatforms,
-                  compact: true,
-                ),
-              ),
-            ),
-          ],
-        ),
+        title: _buildControllerTitle('$TracingController'),
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
@@ -1264,30 +1218,10 @@ class _ServiceControllersScreenState extends State<ServiceControllersScreen> {
   Widget _buildWebViewEnvironmentSection() {
     final settingsManager = context.watch<SettingsManager>();
     final environment = settingsManager.webViewEnvironment;
-    final supportedPlatforms = SupportChecker.getSupportedPlatformsForClass(
-      '$WebViewEnvironment',
-    );
 
     return Card(
       child: ExpansionTile(
-        title: Row(
-          children: [
-            Text(
-              '$WebViewEnvironment',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SupportBadgesRow(
-                  supportedPlatforms: supportedPlatforms,
-                  compact: true,
-                ),
-              ),
-            ),
-          ],
-        ),
+        title: _buildControllerTitle('$WebViewEnvironment'),
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
@@ -1508,30 +1442,9 @@ class _ServiceControllersScreenState extends State<ServiceControllersScreen> {
   }
 
   Widget _buildProcessGlobalConfigSection() {
-    final supportedPlatforms = SupportChecker.getSupportedPlatformsForClass(
-      '$ProcessGlobalConfig',
-    );
-
     return Card(
       child: ExpansionTile(
-        title: Row(
-          children: [
-            Text(
-              '$ProcessGlobalConfig',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SupportBadgesRow(
-                  supportedPlatforms: supportedPlatforms,
-                  compact: true,
-                ),
-              ),
-            ),
-          ],
-        ),
+        title: _buildControllerTitle('$ProcessGlobalConfig'),
         children: [
           Padding(
             padding: const EdgeInsets.all(16),

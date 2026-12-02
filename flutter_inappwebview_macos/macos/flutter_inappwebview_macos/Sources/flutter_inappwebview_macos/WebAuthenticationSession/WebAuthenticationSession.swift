@@ -10,7 +10,21 @@ import AuthenticationServices
 import SafariServices
 import FlutterMacOS
 
-public class WebAuthenticationSession: NSObject, ASWebAuthenticationPresentationContextProviding, Disposable {
+@available(macOS 10.15, *)
+private final class WebAuthenticationPresentationContextProvider: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private weak var webAuthenticationSession: WebAuthenticationSession?
+
+    init(webAuthenticationSession: WebAuthenticationSession) {
+        self.webAuthenticationSession = webAuthenticationSession
+        super.init()
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        return webAuthenticationSession?.presentationAnchor(for: session) ?? ASPresentationAnchor()
+    }
+}
+
+public class WebAuthenticationSession: NSObject, Disposable {
     static let METHOD_CHANNEL_NAME_PREFIX = "com.pichillilorenzo/flutter_webauthenticationsession_"
     var id: String
     var plugin: InAppWebViewFlutterPlugin?
@@ -19,6 +33,8 @@ public class WebAuthenticationSession: NSObject, ASWebAuthenticationPresentation
     var settings: WebAuthenticationSessionSettings
     var session: Any?
     var channelDelegate: WebAuthenticationSessionChannelDelegate?
+    // AuthenticationServices keeps only a weak reference to its provider.
+    private var presentationContextProvider: NSObject?
     private var _canStart = true
     
     public init(plugin: InAppWebViewFlutterPlugin, id: String, url: URL, callbackURLScheme: String?, settings: WebAuthenticationSessionSettings) {
@@ -30,7 +46,9 @@ public class WebAuthenticationSession: NSObject, ASWebAuthenticationPresentation
         self.callbackURLScheme = callbackURLScheme
         if #available(macOS 10.15, *) {
             let session = ASWebAuthenticationSession(url: self.url, callbackURLScheme: self.callbackURLScheme, completionHandler: self.completionHandler)
-            session.presentationContextProvider = self
+            let provider = WebAuthenticationPresentationContextProvider(webAuthenticationSession: self)
+            session.presentationContextProvider = provider
+            presentationContextProvider = provider
             self.session = session
         }
         let channel = FlutterMethodChannel(name: WebAuthenticationSession.METHOD_CHANNEL_NAME_PREFIX + id,
@@ -91,6 +109,7 @@ public class WebAuthenticationSession: NSObject, ASWebAuthenticationPresentation
         channelDelegate?.dispose()
         channelDelegate = nil
         session = nil
+        presentationContextProvider = nil
         plugin?.webAuthenticationSessionManager?.sessions[id] = nil
         plugin = nil
     }

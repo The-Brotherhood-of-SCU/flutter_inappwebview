@@ -46,6 +46,7 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebBackForwardList;
@@ -151,6 +152,8 @@ final public class InAppWebView extends InputAwareWebView implements InAppWebVie
   @Nullable
   public Map<String, Object> contextMenu = null;
   public Handler mainLooperHandler = new Handler(getWebViewLooper());
+  private final List<MethodChannel.Result> pendingScreenshotResults = new ArrayList<>();
+  private boolean screenshotsDisposed;
   static Handler mHandler = new Handler();
 
   public Runnable checkScrollStoppedTask;
@@ -466,9 +469,7 @@ final public class InAppWebView extends InputAwareWebView implements InAppWebVie
               (boolean) customSettings.rendererPriorityPolicy.get("waivedWhenNotVisible"));
     }
 
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, customSettings.algorithmicDarkeningAllowed);
-    }
+    applyAlgorithmicDarkening(settings, customSettings.algorithmicDarkeningAllowed);
     if (WebViewFeature.isFeatureSupported(WebViewFeature.ENTERPRISE_AUTHENTICATION_APP_LINK_POLICY)) {
       WebSettingsCompat.setEnterpriseAuthenticationAppLinkPolicyEnabled(settings, customSettings.enterpriseAuthenticationAppLinkPolicyEnabled);
     }
@@ -752,12 +753,28 @@ final public class InAppWebView extends InputAwareWebView implements InAppWebVie
   }
 
   public void takeScreenshot(final @Nullable Map<String, Object> screenshotConfiguration, final MethodChannel.Result result) {
-    final float pixelDensity = Util.getPixelDensity(getContext());
+    final boolean accepted;
+    synchronized (pendingScreenshotResults) {
+      accepted = !screenshotsDisposed;
+      if (accepted) {
+        pendingScreenshotResults.add(result);
+      }
+    }
+    if (!accepted) {
+      result.success(null);
+      return;
+    }
 
-    mainLooperHandler.post(new Runnable() {
+    boolean queued = mainLooperHandler.post(new Runnable() {
       @Override
       public void run() {
+        if (!claimScreenshotResult(result)) {
+          return;
+        }
+        Bitmap screenshotBitmap = null;
+        byte[] screenshotBytes = null;
         try {
+          final float pixelDensity = Util.getPixelDensity(getContext());
           int bitmapWidth = getMeasuredWidth();
           int bitmapHeight = getMeasuredHeight();
           int bitmapScrollX = getScrollX();
@@ -775,55 +792,96 @@ final public class InAppWebView extends InputAwareWebView implements InAppWebVie
               bitmapHeight = (int) Math.floor(rect.get("height") * pixelDensity + 0.5);
             }
 
-            try {
-              compressFormat = Bitmap.CompressFormat.valueOf((String) screenshotConfiguration.get("compressFormat"));
-            } catch (IllegalArgumentException e) {
-              Log.e(LOG_TAG, "", e);
+            String format = (String) screenshotConfiguration.get("compressFormat");
+            if (format != null) {
+              try {
+                compressFormat = Bitmap.CompressFormat.valueOf(format);
+              } catch (IllegalArgumentException e) {
+                Log.e(LOG_TAG, "Invalid screenshot compression format", e);
+              }
             }
 
-            quality = (Integer) screenshotConfiguration.get("quality");
+            Object configuredQuality = screenshotConfiguration.get("quality");
+            if (configuredQuality != null) {
+              if (!(configuredQuality instanceof Number)) {
+                throw new IllegalArgumentException("Screenshot quality must be a number");
+              }
+              long requestedQuality = ((Number) configuredQuality).longValue();
+              if (requestedQuality < 0 || requestedQuality > 100) {
+                throw new IllegalArgumentException("Screenshot quality must be between 0 and 100");
+              }
+              quality = (int) requestedQuality;
+            }
           }
 
-          Bitmap screenshotBitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888);
+          screenshotBitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888);
           Canvas c = new Canvas(screenshotBitmap);
           c.translate(-bitmapScrollX, -bitmapScrollY);
           draw(c);
-
-          ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
 
           if (screenshotConfiguration != null) {
             Double snapshotWidth = (Double) screenshotConfiguration.get("snapshotWidth");
             if (snapshotWidth != null) {
               int dstWidth = (int) Math.floor(snapshotWidth * pixelDensity + 0.5);
               float ratioBitmap = (float) screenshotBitmap.getWidth() / (float) screenshotBitmap.getHeight();
-              int dstHeight = (int) ((float) dstWidth / ratioBitmap);
-              screenshotBitmap = Bitmap.createScaledBitmap(screenshotBitmap, dstWidth, dstHeight, true);
+              int dstHeight = Math.max(1, (int) ((float) dstWidth / ratioBitmap));
+              Bitmap scaledBitmap = Bitmap.createScaledBitmap(screenshotBitmap, dstWidth, dstHeight, true);
+              if (scaledBitmap != screenshotBitmap) {
+                screenshotBitmap.recycle();
+                screenshotBitmap = scaledBitmap;
+              }
             }
           }
 
-          final boolean compressed = screenshotBitmap.compress(
-                  compressFormat,
-                  quality,
-                  byteArrayOutputStream);
-          if (!compressed) {
+          ByteArrayOutputStream output = new ByteArrayOutputStream();
+          if (screenshotBitmap.compress(compressFormat, quality, output)) {
+            screenshotBytes = output.toByteArray();
+          } else {
             Log.e(LOG_TAG, "Screenshot cannot be compressed using compressFormat " +
-                    compressFormat.name() + " with quality " + quality, null);
+                    compressFormat.name() + " with quality " + quality);
           }
-
-          try {
-            byteArrayOutputStream.close();
-          } catch (IOException e) {
-            Log.e(LOG_TAG, "", e);
+        } catch (IllegalArgumentException | OutOfMemoryError e) {
+          Log.e(LOG_TAG, "Could not capture screenshot", e);
+        } finally {
+          if (screenshotBitmap != null) {
+            screenshotBitmap.recycle();
           }
-          screenshotBitmap.recycle();
-          result.success(byteArrayOutputStream.toByteArray());
-
-        } catch (IllegalArgumentException e) {
-          Log.e(LOG_TAG, "", e);
-          result.success(null);
+          result.success(screenshotBytes);
         }
       }
     });
+    if (!queued && claimScreenshotResult(result)) {
+      result.success(null);
+    }
+  }
+
+  private boolean claimScreenshotResult(MethodChannel.Result result) {
+    synchronized (pendingScreenshotResults) {
+      return pendingScreenshotResults.remove(result);
+    }
+  }
+
+  private void disposePendingScreenshots() {
+    List<MethodChannel.Result> pending;
+    synchronized (pendingScreenshotResults) {
+      screenshotsDisposed = true;
+      pending = new ArrayList<>(pendingScreenshotResults);
+      pendingScreenshotResults.clear();
+    }
+    for (MethodChannel.Result result : pending) {
+      result.success(null);
+    }
+  }
+
+  private void applyAlgorithmicDarkening(WebSettings settings, Boolean allowed) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+      try {
+        WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, allowed);
+      } catch (ClassCastException e) {
+        Log.w(LOG_TAG, "The WebView provider could not apply algorithmic darkening", e);
+      }
+    }
   }
 
   @SuppressLint("RestrictedApi")
@@ -1173,9 +1231,8 @@ final public class InAppWebView extends InputAwareWebView implements InAppWebVie
     }
 
     if (newSettingsMap.get("algorithmicDarkeningAllowed") != null &&
-            !Util.objEquals(customSettings.algorithmicDarkeningAllowed, newCustomSettings.algorithmicDarkeningAllowed) &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, newCustomSettings.algorithmicDarkeningAllowed);
+            !Util.objEquals(customSettings.algorithmicDarkeningAllowed, newCustomSettings.algorithmicDarkeningAllowed)) {
+      applyAlgorithmicDarkening(settings, newCustomSettings.algorithmicDarkeningAllowed);
     }
     if (newSettingsMap.get("enterpriseAuthenticationAppLinkPolicyEnabled") != null &&
             !Util.objEquals(customSettings.enterpriseAuthenticationAppLinkPolicyEnabled, newCustomSettings.enterpriseAuthenticationAppLinkPolicyEnabled) &&
@@ -2175,6 +2232,8 @@ final public class InAppWebView extends InputAwareWebView implements InAppWebVie
 
   @Override
   public void dispose() {
+    // Complete pending screenshot replies before clearing the handler queue.
+    disposePendingScreenshots();
     if (channelDelegate != null) {
       channelDelegate.dispose();
       channelDelegate = null;
@@ -2188,8 +2247,17 @@ final public class InAppWebView extends InputAwareWebView implements InAppWebVie
     }
     setWebChromeClient(new WebChromeClient());
     setWebViewClient(new WebViewClient() {
+      @Override
       public void onPageFinished(WebView view, String url) {
         destroy();
+      }
+
+      @RequiresApi(api = Build.VERSION_CODES.O)
+      @Override
+      public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+        // The pending about:blank load may never finish after the renderer exits.
+        destroy();
+        return true;
       }
     });
     interceptOnlyAsyncAjaxRequestsPluginScript = null;

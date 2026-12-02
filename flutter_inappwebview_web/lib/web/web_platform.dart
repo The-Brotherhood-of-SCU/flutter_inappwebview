@@ -45,20 +45,22 @@ class InAppWebViewFlutterPlugin {
     final headlessManager = HeadlessInAppWebViewManager(messenger: registrar);
     if (flutterInAppWebView != null) {
       if (!Object_isFrozen(flutterInAppWebView!).toDart) {
+        // Convert the ID and array elements to Dart values before dispatching.
+        // JSArray.toDart alone leaves the elements as JS values on Wasm.
         flutterInAppWebView!.nativeAsyncCommunication =
             ((JSString method, JSAny viewId, [JSArray? args]) {
               return _dartNativeAsyncCommunication(
                 method.toDart,
-                viewId,
-                args?.toDart,
+                viewId.dartify(),
+                args?.dartify() as List<Object?>?,
               ).then((value) => value?.toJS).toJS;
             }).toJS;
         flutterInAppWebView!.nativeSyncCommunication =
             ((JSString method, JSAny viewId, [JSArray? args]) =>
                     _dartNativeSyncCommunication(
                       method.toDart,
-                      viewId,
-                      args?.toDart,
+                      viewId.dartify(),
+                      args?.dartify() as List<Object?>?,
                     )?.toJS)
                 .toJS;
         Object_freeze(flutterInAppWebView!);
@@ -73,8 +75,8 @@ class InAppWebViewFlutterPlugin {
 
 Future<String?> _dartNativeAsyncCommunication(
   String method,
-  dynamic viewId, [
-  List? args,
+  Object? viewId, [
+  List<Object?>? args,
 ]) async {
   if (InAppWebViewManager.webViews.containsKey(viewId)) {
     var webViewHtmlElement =
@@ -83,9 +85,9 @@ Future<String?> _dartNativeAsyncCommunication(
     try {
       switch (method) {
         case 'onCreateWindow':
-          String url = args![0] ?? 'about:blank';
-          String? target = args[1];
-          String? windowFeatures = args[2];
+          final url = (args![0] as String?) ?? 'about:blank';
+          final target = args[1] as String?;
+          final windowFeatures = args[2] as String?;
           result = await webViewHtmlElement.onCreateWindow(
             url,
             target,
@@ -93,8 +95,8 @@ Future<String?> _dartNativeAsyncCommunication(
           );
           break;
         case 'onCallJsHandler':
-          String handlerName = args![0];
-          Map<String, dynamic> data = jsonDecode(args[1]);
+          final handlerName = args![0] as String;
+          final data = jsonDecode(args[1] as String) as Map<String, dynamic>;
           result = await webViewHtmlElement.onCallJsHandler(handlerName, data);
           break;
         default:
@@ -113,8 +115,8 @@ Future<String?> _dartNativeAsyncCommunication(
 
 String? _dartNativeSyncCommunication(
   String method,
-  dynamic viewId, [
-  List? args,
+  Object? viewId, [
+  List<Object?>? args,
 ]) {
   if (InAppWebViewManager.webViews.containsKey(viewId)) {
     var webViewHtmlElement =
@@ -124,25 +126,25 @@ String? _dartNativeSyncCommunication(
     try {
       switch (method) {
         case 'onLoadStart':
-          String url = args![0];
+          final url = args![0] as String;
           webViewHtmlElement.onLoadStart(url);
           break;
         case 'onLoadStop':
-          String url = args![0];
+          final url = args![0] as String;
           webViewHtmlElement.onLoadStop(url);
           break;
         case 'onUpdateVisitedHistory':
-          String url = args![0];
+          final url = args![0] as String;
           webViewHtmlElement.onUpdateVisitedHistory(url);
           break;
         case 'onScrollChanged':
-          int x = (args![0] as double).toInt();
-          int y = (args[1] as double).toInt();
+          final x = (args![0] as num).toInt();
+          final y = (args[1] as num).toInt();
           webViewHtmlElement.onScrollChanged(x, y);
           break;
         case 'onConsoleMessage':
-          String type = args![0];
-          String? message = args[1];
+          final type = args![0] as String;
+          final message = args[1] as String?;
           webViewHtmlElement.onConsoleMessage(type, message);
           break;
         case 'onWindowFocus':
@@ -152,7 +154,7 @@ String? _dartNativeSyncCommunication(
           webViewHtmlElement.onWindowBlur();
           break;
         case 'onPrintRequest':
-          String? url = args![0];
+          final url = args![0] as String?;
           webViewHtmlElement.onPrintRequest(url);
           break;
         case 'onEnterFullscreen':
@@ -162,20 +164,20 @@ String? _dartNativeSyncCommunication(
           webViewHtmlElement.onExitFullscreen();
           break;
         case 'onTitleChanged':
-          String? title = args![0];
+          final title = args![0] as String?;
           webViewHtmlElement.onTitleChanged(title);
           break;
         case 'onZoomScaleChanged':
-          double oldScale = args![0];
-          double newScale = args[1];
+          final oldScale = (args![0] as num).toDouble();
+          final newScale = (args[1] as num).toDouble();
           webViewHtmlElement.onZoomScaleChanged(oldScale, newScale);
           break;
         case 'onInjectedScriptLoaded':
-          String id = args![0];
+          final id = args![0] as String;
           webViewHtmlElement.onInjectedScriptLoaded(id);
           break;
         case 'onInjectedScriptError':
-          String id = args![0];
+          final id = args![0] as String;
           webViewHtmlElement.onInjectedScriptError(id);
           break;
         case 'onCloseWindow':
@@ -183,7 +185,7 @@ String? _dartNativeSyncCommunication(
           break;
         case 'getUserOnlyScriptsAt':
           final injectionTime = UserScriptInjectionTime.fromNativeValue(
-            args![0],
+            (args![0] as num).toInt(),
           );
           result = webViewHtmlElement.userContentController
               .getUserOnlyScriptsAt(injectionTime!);
