@@ -2359,28 +2359,59 @@ public class InAppWebView: WKWebView, UIScrollViewDelegate, WKUIDelegate,
         return identityAndTrust
     }
     
+    private func javaScriptDialogCompletion() -> (() -> Void) -> Void {
+        var completed = false
+        return { completionHandler in
+            guard !completed else { return }
+            completed = true
+            completionHandler()
+        }
+    }
+
+    private func presentJavaScriptDialog(_ dialog: UIAlertController, onFailure: @escaping () -> Void) {
+        var presenter = window?.rootViewController
+        if let browser = inAppBrowserDelegate as? InAppBrowserWebViewController {
+            presenter = browser
+        }
+        while let presented = presenter?.presentedViewController {
+            presenter = presented
+        }
+        guard let presenter = presenter, uiDelegate != nil, !presenter.isBeingDismissed else {
+            onFailure()
+            return
+        }
+        presenter.present(dialog, animated: true, completion: nil)
+        if dialog.presentingViewController == nil {
+            // Give UIKit a main-queue turn to establish the presentation.
+            DispatchQueue.main.async {
+                if dialog.presentingViewController == nil {
+                    onFailure()
+                }
+            }
+        }
+    }
+
     func createAlertDialog(message: String?, responseMessage: String?, confirmButtonTitle: String?, completionHandler: @escaping () -> Void) {
         let title = responseMessage != nil && !responseMessage!.isEmpty ? responseMessage : message
         let okButton = confirmButtonTitle != nil && !confirmButtonTitle!.isEmpty ? confirmButtonTitle : NSLocalizedString("Ok", comment: "")
         let alertController = UIAlertController(title: title, message: nil,
                                                 preferredStyle: UIAlertController.Style.alert);
         
-        alertController.addAction(UIAlertAction(title: okButton, style: UIAlertAction.Style.default) {
-            _ in completionHandler()}
-        )
-        
-        guard let presentingViewController = inAppBrowserDelegate != nil ? inAppBrowserDelegate as? InAppBrowserWebViewController : window?.rootViewController else {
-            completionHandler()
-            return
-        }
-        presentingViewController.present(alertController, animated: true, completion: {})
+        let complete = javaScriptDialogCompletion()
+        alertController.addAction(UIAlertAction(title: okButton, style: .default) { _ in
+            complete(completionHandler)
+        })
+
+        presentJavaScriptDialog(alertController) { complete(completionHandler) }
     }
     
     public func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         
         if (isPausedTimers) {
+            let previousCompletionHandler = isPausedTimersCompletionHandler
             isPausedTimersCompletionHandler = completionHandler
+            previousCompletionHandler?()
             return
         }
         
@@ -2407,7 +2438,11 @@ public class InAppWebView: WKWebView, UIScrollViewDelegate, WKUIDelegate,
                 completionHandlerCalled = true
                 let responseMessage = response?.message
                 let confirmButtonTitle = response?.confirmButtonTitle
-                self?.createAlertDialog(message: message, responseMessage: responseMessage,
+                guard let self = self else {
+                    completionHandler()
+                    return
+                }
+                self.createAlertDialog(message: message, responseMessage: responseMessage,
                                        confirmButtonTitle: confirmButtonTitle, completionHandler: completionHandler)
             }
         }
@@ -2433,19 +2468,15 @@ public class InAppWebView: WKWebView, UIScrollViewDelegate, WKUIDelegate,
         
         let confirmController = UIAlertController(title: nil, message: dialogMessage, preferredStyle: .alert)
         
-        confirmController.addAction(UIAlertAction(title: okButton, style: .default, handler: { (action) in
-            completionHandler(true)
-        }))
-        
-        confirmController.addAction(UIAlertAction(title: cancelButton, style: .cancel, handler: { (action) in
-            completionHandler(false)
-        }))
-        
-        guard let presentingViewController = inAppBrowserDelegate != nil ? inAppBrowserDelegate as? InAppBrowserWebViewController : window?.rootViewController else {
-            completionHandler(false)
-            return
-        }
-        presentingViewController.present(confirmController, animated: true, completion: nil)
+        let complete = javaScriptDialogCompletion()
+        confirmController.addAction(UIAlertAction(title: okButton, style: .default) { _ in
+            complete { completionHandler(true) }
+        })
+        confirmController.addAction(UIAlertAction(title: cancelButton, style: .cancel) { _ in
+            complete { completionHandler(false) }
+        })
+
+        presentJavaScriptDialog(confirmController) { complete { completionHandler(false) } }
     }
     
     public func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
@@ -2477,7 +2508,12 @@ public class InAppWebView: WKWebView, UIScrollViewDelegate, WKUIDelegate,
                 let responseMessage = response?.message
                 let confirmButtonTitle = response?.confirmButtonTitle
                 let cancelButtonTitle = response?.cancelButtonTitle
-                self?.createConfirmDialog(message: message, responseMessage: responseMessage, confirmButtonTitle: confirmButtonTitle, cancelButtonTitle: cancelButtonTitle, completionHandler: completionHandler)
+                guard let self = self else {
+                    completionHandler(false)
+                    return
+                }
+                self.createConfirmDialog(message: message, responseMessage: responseMessage, confirmButtonTitle: confirmButtonTitle,
+                                         cancelButtonTitle: cancelButtonTitle, completionHandler: completionHandler)
             }
         }
         callback.error = { (code: String, message: String?, details: Any?) in
@@ -2506,26 +2542,15 @@ public class InAppWebView: WKWebView, UIScrollViewDelegate, WKUIDelegate,
             textField.text = defaultValue
         }
         
-        promptController.addAction(UIAlertAction(title: okButton, style: .default, handler: { (action) in
-            if let v = value {
-                completionHandler(v)
-            }
-            else if let text = promptController.textFields?.first?.text {
-                completionHandler(text)
-            } else {
-                completionHandler("")
-            }
-        }))
-        
-        promptController.addAction(UIAlertAction(title: cancelButton, style: .cancel, handler: { (action) in
-            completionHandler(nil)
-        }))
-        
-        guard let presentingViewController = inAppBrowserDelegate != nil ? inAppBrowserDelegate as? InAppBrowserWebViewController : window?.rootViewController else {
-            completionHandler(nil)
-            return
-        }
-        presentingViewController.present(promptController, animated: true, completion: nil)
+        let complete = javaScriptDialogCompletion()
+        promptController.addAction(UIAlertAction(title: okButton, style: .default) { [weak promptController] _ in
+            complete { completionHandler(value ?? promptController?.textFields?.first?.text ?? "") }
+        })
+        promptController.addAction(UIAlertAction(title: cancelButton, style: .cancel) { _ in
+            complete { completionHandler(nil) }
+        })
+
+        presentJavaScriptDialog(promptController) { complete { completionHandler(nil) } }
     }
     
     public func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt message: String, defaultText defaultValue: String?, initiatedByFrame frame: WKFrameInfo,
@@ -2559,7 +2584,11 @@ public class InAppWebView: WKWebView, UIScrollViewDelegate, WKUIDelegate,
                 let confirmButtonTitle = response?.confirmButtonTitle
                 let cancelButtonTitle = response?.cancelButtonTitle
                 let value = response?.value
-                self?.createPromptDialog(message: message, defaultValue: defaultValue, responseMessage: responseMessage, confirmButtonTitle: confirmButtonTitle,
+                guard let self = self else {
+                    completionHandler(nil)
+                    return
+                }
+                self.createPromptDialog(message: message, defaultValue: defaultValue, responseMessage: responseMessage, confirmButtonTitle: confirmButtonTitle,
                                         cancelButtonTitle: cancelButtonTitle, value: value, completionHandler: completionHandler)
             }
         }
@@ -3214,11 +3243,10 @@ if(window.\(JavaScriptBridgeJS.get_JAVASCRIPT_BRIDGE_NAME())[\(_callHandlerID)] 
     
     public func resumeTimers() {
         if isPausedTimers {
-            if let completionHandler = isPausedTimersCompletionHandler {
-                self.isPausedTimersCompletionHandler = nil
-                completionHandler()
-            }
             isPausedTimers = false
+            let completionHandler = isPausedTimersCompletionHandler
+            isPausedTimersCompletionHandler = nil
+            completionHandler?()
         }
     }
     

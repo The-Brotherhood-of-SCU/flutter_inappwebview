@@ -42,6 +42,7 @@ public class JavaScriptBridgeJS {
                 var _Array_slice;
                 var _setTimeout;
                 var _Promise;
+                var _Promise_then;
                 var _UserMessageHandler;
                 var _postMessage;
                 try {
@@ -50,6 +51,8 @@ public class JavaScriptBridgeJS {
                   _Array_slice.call = window.Function.prototype.call;
                   _setTimeout = window.setTimeout;
                   _Promise = window.Promise;
+                  _Promise_then = _Promise.prototype.then;
+                  _Promise_then.call = window.Function.prototype.call;
                   _UserMessageHandler = window.webkit.messageHandlers['callHandler'];
                   _postMessage = _UserMessageHandler.postMessage;
                   _postMessage.call = window.Function.prototype.call;
@@ -57,13 +60,21 @@ public class JavaScriptBridgeJS {
                 window.\(get_JAVASCRIPT_BRIDGE_NAME()).callHandler = function() {
                     var _windowId = \(WindowIdJS.WINDOW_ID_VARIABLE_JS_SOURCE());
                     var _callHandlerID = _setTimeout(function(){});
-                    _postMessage.call(_UserMessageHandler, {
+                    var _postMessageResult = _postMessage.call(_UserMessageHandler, {
                         'handlerName': arguments[0],
                         '_callHandlerID': _callHandlerID,
                         '_bridgeSecret': bridgeSecret,
                         'args': _JSON_stringify(_Array_slice.call(arguments, 1)),
                         '_windowId': _windowId
                     });
+                    // Newer WebKit versions may reject postMessage during WebView disposal.
+                    if (_postMessageResult != null && typeof _postMessageResult.then === 'function') {
+                        _Promise_then.call(_postMessageResult, null, function() {
+                            try {
+                                delete (window.top === window ? window : window.top).\(get_JAVASCRIPT_BRIDGE_NAME())[_callHandlerID];
+                            } catch (_) {}
+                        });
+                    }
                     return new _Promise(function(resolve, reject) {
                         try {
                             (window.top === window ? window : window.top).\(get_JAVASCRIPT_BRIDGE_NAME())[_callHandlerID] = {resolve: resolve, reject: reject};
