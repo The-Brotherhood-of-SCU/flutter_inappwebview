@@ -47,8 +47,16 @@ endif()
 
 set(_WEBVIEW2_PACKAGE_DIR "${CMAKE_BINARY_DIR}/packages/Microsoft.Web.WebView2")
 set(_WEBVIEW2_LOADER "${_WEBVIEW2_PACKAGE_DIR}/build/native/${_WINDOWS_ARCH}/WebView2Loader.dll")
+set(_WEBVIEW2_IMPORT_LIBRARY "${_WEBVIEW2_LOADER}.lib")
 set(_WEBVIEW2_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/WebView2-LICENSE.txt")
 set(_WEBVIEW2_NOTICE "${CMAKE_CURRENT_BINARY_DIR}/WebView2-NOTICE.txt")
+# MSBuild can evaluate NuGet .targets imports before the restore target runs.
+# Declare the compiler inputs directly so clean and incremental builds agree.
+set(_NUGET_INCLUDE_DIRS
+  "${_WEBVIEW2_PACKAGE_DIR}/build/native/include"
+  "${CMAKE_BINARY_DIR}/packages/Microsoft.Windows.ImplementationLibrary/include"
+  "${CMAKE_BINARY_DIR}/packages/nlohmann.json/build/native/include"
+)
 add_custom_target(${PROJECT_NAME}_DEPS
   COMMAND "${NUGET}" install Microsoft.Windows.ImplementationLibrary -Version ${WIL_VERSION} -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/packages"
   COMMAND "${NUGET}" install Microsoft.Windows.CppWinRT -Version ${CPP_WINRT_VERSION} -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/packages"
@@ -56,7 +64,8 @@ add_custom_target(${PROJECT_NAME}_DEPS
   COMMAND "${NUGET}" install nlohmann.json -Version ${NLOHMANN_JSON_VERSION} -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/packages"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_WEBVIEW2_PACKAGE_DIR}/LICENSE.txt" "${_WEBVIEW2_LICENSE}"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_WEBVIEW2_PACKAGE_DIR}/NOTICE.txt" "${_WEBVIEW2_NOTICE}"
-  BYPRODUCTS "${_WEBVIEW2_LOADER}" "${_WEBVIEW2_LICENSE}" "${_WEBVIEW2_NOTICE}"
+  BYPRODUCTS "${_WEBVIEW2_LOADER}" "${_WEBVIEW2_IMPORT_LIBRARY}"
+             "${_WEBVIEW2_LICENSE}" "${_WEBVIEW2_NOTICE}"
   VERBATIM
 )
 
@@ -336,14 +345,14 @@ set_target_properties(${PLUGIN_NAME} PROPERTIES
   CXX_VISIBILITY_PRESET hidden)
 target_compile_definitions(${PLUGIN_NAME} PRIVATE FLUTTER_PLUGIN_IMPL)
 
-target_include_directories(${PLUGIN_NAME} INTERFACE
-  "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_include_directories(${PLUGIN_NAME}
+  PRIVATE ${_NUGET_INCLUDE_DIRS}
+  INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
 target_link_libraries(${PLUGIN_NAME} PRIVATE
   flutter
   flutter_wrapper_plugin
-  "${_WEBVIEW2_PACKAGE_DIR}/build/native/Microsoft.Web.WebView2.targets"
-  "${CMAKE_BINARY_DIR}/packages/Microsoft.Windows.ImplementationLibrary/build/native/Microsoft.Windows.ImplementationLibrary.targets"
-  "${CMAKE_BINARY_DIR}/packages/nlohmann.json/build/native/nlohmann.json.targets"
+  "${_WEBVIEW2_IMPORT_LIBRARY}"
 )
 
 # Flutter adds the plugin DLL itself. Bundle the loader and its distribution
@@ -386,17 +395,18 @@ add_executable(${TEST_RUNNER}
 apply_standard_settings(${TEST_RUNNER})
 target_compile_options(${TEST_RUNNER} PRIVATE /bigobj)
 target_compile_options(${TEST_RUNNER} PRIVATE /WX-)
-target_include_directories(${TEST_RUNNER} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(${TEST_RUNNER} PRIVATE flutter_wrapper_plugin)
-target_link_libraries(${TEST_RUNNER} PRIVATE gtest_main gmock)
+target_include_directories(${TEST_RUNNER} PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}"
+  ${_NUGET_INCLUDE_DIRS}
+)
+target_link_libraries(${TEST_RUNNER} PRIVATE
+  flutter_wrapper_plugin gtest_main gmock "${_WEBVIEW2_IMPORT_LIBRARY}"
+)
 add_dependencies(${TEST_RUNNER} ${PROJECT_NAME}_DEPS)
-target_link_libraries(${TEST_RUNNER} PRIVATE ${CMAKE_BINARY_DIR}/packages/Microsoft.Web.WebView2/build/native/Microsoft.Web.WebView2.targets)
-target_link_libraries(${TEST_RUNNER} PRIVATE ${CMAKE_BINARY_DIR}/packages/Microsoft.Windows.ImplementationLibrary/build/native/Microsoft.Windows.ImplementationLibrary.targets)
-target_link_libraries(${TEST_RUNNER} PRIVATE ${CMAKE_BINARY_DIR}/packages/nlohmann.json/build/native/nlohmann.json.targets)
-# flutter_wrapper_plugin has link dependencies on the Flutter DLL.
+# Test discovery launches the executable before application bundling.
 add_custom_command(TARGET ${TEST_RUNNER} POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
-  "${FLUTTER_LIBRARY}" $<TARGET_FILE_DIR:${TEST_RUNNER}>
+  "${FLUTTER_LIBRARY}" "${_WEBVIEW2_LOADER}" "$<TARGET_FILE_DIR:${TEST_RUNNER}>"
 )
 
 # Enable automatic test discovery.
