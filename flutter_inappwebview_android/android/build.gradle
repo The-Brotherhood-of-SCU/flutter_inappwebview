@@ -54,11 +54,11 @@ if (usePrebuiltAar) {
     // app (e.g. test app's :app) can resolve `i:a:...` through it.
     rootProject.allprojects {
         repositories {
-            maven { url prebuiltMavenRepo.toURI() }
+            maven { url = prebuiltMavenRepo.toURI() }
         }
     }
     repositories {
-        maven { url prebuiltMavenRepo.toURI() }
+        maven { url = prebuiltMavenRepo.toURI() }
     }
     // Replace the module's namespace with a placeholder so AGP's manifest
     // merger doesn't complain that this module and the bundled AAR declare

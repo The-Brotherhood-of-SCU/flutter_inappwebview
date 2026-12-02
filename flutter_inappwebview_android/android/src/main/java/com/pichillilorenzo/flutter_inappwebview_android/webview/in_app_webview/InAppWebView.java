@@ -46,6 +46,7 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebBackForwardList;
@@ -466,9 +467,7 @@ final public class InAppWebView extends InputAwareWebView implements InAppWebVie
               (boolean) customSettings.rendererPriorityPolicy.get("waivedWhenNotVisible"));
     }
 
-    if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, customSettings.algorithmicDarkeningAllowed);
-    }
+    applyAlgorithmicDarkening(settings, customSettings.algorithmicDarkeningAllowed);
     if (WebViewFeature.isFeatureSupported(WebViewFeature.ENTERPRISE_AUTHENTICATION_APP_LINK_POLICY)) {
       WebSettingsCompat.setEnterpriseAuthenticationAppLinkPolicyEnabled(settings, customSettings.enterpriseAuthenticationAppLinkPolicyEnabled);
     }
@@ -826,6 +825,17 @@ final public class InAppWebView extends InputAwareWebView implements InAppWebVie
     });
   }
 
+  private void applyAlgorithmicDarkening(WebSettings settings, Boolean allowed) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+      try {
+        WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, allowed);
+      } catch (ClassCastException e) {
+        Log.w(LOG_TAG, "The WebView provider could not apply algorithmic darkening", e);
+      }
+    }
+  }
+
   @SuppressLint("RestrictedApi")
   public void setSettings(InAppWebViewSettings newCustomSettings, HashMap<String, Object> newSettingsMap) {
 
@@ -1173,9 +1183,8 @@ final public class InAppWebView extends InputAwareWebView implements InAppWebVie
     }
 
     if (newSettingsMap.get("algorithmicDarkeningAllowed") != null &&
-            !Util.objEquals(customSettings.algorithmicDarkeningAllowed, newCustomSettings.algorithmicDarkeningAllowed) &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, newCustomSettings.algorithmicDarkeningAllowed);
+            !Util.objEquals(customSettings.algorithmicDarkeningAllowed, newCustomSettings.algorithmicDarkeningAllowed)) {
+      applyAlgorithmicDarkening(settings, newCustomSettings.algorithmicDarkeningAllowed);
     }
     if (newSettingsMap.get("enterpriseAuthenticationAppLinkPolicyEnabled") != null &&
             !Util.objEquals(customSettings.enterpriseAuthenticationAppLinkPolicyEnabled, newCustomSettings.enterpriseAuthenticationAppLinkPolicyEnabled) &&
@@ -2188,8 +2197,17 @@ final public class InAppWebView extends InputAwareWebView implements InAppWebVie
     }
     setWebChromeClient(new WebChromeClient());
     setWebViewClient(new WebViewClient() {
+      @Override
       public void onPageFinished(WebView view, String url) {
         destroy();
+      }
+
+      @RequiresApi(api = Build.VERSION_CODES.O)
+      @Override
+      public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+        // The pending about:blank load may never finish after the renderer exits.
+        destroy();
+        return true;
       }
     });
     interceptOnlyAsyncAjaxRequestsPluginScript = null;

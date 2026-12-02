@@ -1,3 +1,10 @@
+## Unreleased
+
+- Handle renderer termination while an `InAppWebView` is being disposed [#2945](https://github.com/pichillilorenzo/flutter_inappwebview/issues/2945).
+- Guard against a WebView provider cast failure when applying algorithmic darkening [#2893](https://github.com/pichillilorenzo/flutter_inappwebview/issues/2893).
+- Use Gradle property assignment syntax when registering the prebuilt AAR repository [#2942](https://github.com/pichillilorenzo/flutter_inappwebview/issues/2942).
+- Use an empty title for native context menu items without a label [#2856](https://github.com/pichillilorenzo/flutter_inappwebview/issues/2856).
+
 ## 1.2.0-beta.4
 
 - Ship a prebuilt Android AAR at `android/prebuilt/release/flutter_inappwebview_android-release.aar`. When this artifact is present, the Gradle module skips recompiling the plugin's Java sources and consumes the AAR directly, dramatically shortening downstream Flutter app build times on Android.
