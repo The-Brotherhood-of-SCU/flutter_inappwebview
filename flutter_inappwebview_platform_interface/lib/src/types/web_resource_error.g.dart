@@ -12,6 +12,8 @@ class WebResourceError {
   String description;
 
   ///The type of the error.
+  ///
+  ///Unrecognized error types are reported as [WebResourceErrorType.UNKNOWN].
   WebResourceErrorType type;
   WebResourceError({required this.description, required this.type});
 
@@ -25,13 +27,7 @@ class WebResourceError {
     }
     final instance = WebResourceError(
       description: map['description'],
-      type: switch (enumMethod ?? EnumMethod.nativeValue) {
-        EnumMethod.nativeValue => WebResourceErrorType.fromNativeValue(
-          map['type'],
-        ),
-        EnumMethod.value => WebResourceErrorType.fromValue(map['type']),
-        EnumMethod.name => WebResourceErrorType.byName(map['type']),
-      }!,
+      type: _deserializeErrorType(map['type'], enumMethod: enumMethod),
     );
     return instance;
   }
