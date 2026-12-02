@@ -106,16 +106,18 @@ public class InAppWebView: WKWebView, UIScrollViewDelegate, WKUIDelegate,
         }
         set {
             super.frame = newValue
-            
-            scrollView.contentInset = .zero
-            if #available(iOS 11, *) {
-                // Above iOS 11, adjust contentInset to compensate the adjustedContentInset so the sum will
-                // always be 0.
-                if (scrollView.adjustedContentInset != .zero) {
-                    let insetToAdjust = scrollView.adjustedContentInset
-                    scrollView.contentInset = UIEdgeInsets(top: -insetToAdjust.top, left: -insetToAdjust.left,
-                                                           bottom: -insetToAdjust.bottom, right: -insetToAdjust.right)
-                }
+            restoreScrollViewContentInset()
+        }
+    }
+
+    private func restoreScrollViewContentInset() {
+        scrollView.contentInset = .zero
+        if #available(iOS 11, *) {
+            // Compensate for UIKit's automatic inset after clearing our adjustment.
+            let insetToAdjust = scrollView.adjustedContentInset
+            if insetToAdjust != .zero {
+                scrollView.contentInset = UIEdgeInsets(top: -insetToAdjust.top, left: -insetToAdjust.left,
+                                                       bottom: -insetToAdjust.bottom, right: -insetToAdjust.right)
             }
         }
     }
@@ -142,7 +144,12 @@ public class InAppWebView: WKWebView, UIScrollViewDelegate, WKUIDelegate,
         }
     }
     @objc func keyboardWillHide(notification: NSNotification) {
+        guard _scrollViewContentInsetAdjusted else { return }
         _scrollViewContentInsetAdjusted = false
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, !self._scrollViewContentInsetAdjusted else { return }
+            self.restoreScrollViewContentInset()
+        }
     }
     
     required public init(coder aDecoder: NSCoder) {
