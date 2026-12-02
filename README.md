@@ -63,7 +63,17 @@ Send a submission request to the [Submit App](https://inappwebview.dev/submit-ap
 
 ## Installation
 
-Add `flutter_inappwebview` as a [dependency in your pubspec.yaml file](https://flutter.io/using-packages/).
+To use this fork, add `flutter_inappwebview` to your app's `pubspec.yaml`:
+
+```yaml
+dependencies:
+  flutter_inappwebview:
+    git:
+      url: https://github.com/The-Brotherhood-of-SCU/flutter_inappwebview.git
+      path: flutter_inappwebview
+```
+
+The platform packages resolve from the same Git checkout.
 
 ### Platform Installation Setup:
 - [Android](https://inappwebview.dev/docs/intro/#setup-android)
