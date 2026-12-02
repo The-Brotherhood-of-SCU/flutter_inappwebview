@@ -23,25 +23,7 @@ cmake_policy(VERSION 3.14...3.25)
 # not be changed
 set(PLUGIN_NAME "flutter_inappwebview_windows_plugin")
 
-# =========================================================================
-# Prebuilt DLL support
-# -------------------------------------------------------------------------
-# When the prebuilt artifacts exist at windows/prebuilt/<arch>/<config>/ and
-# FLUTTER_INAPPWEBVIEW_WINDOWS_FROM_SOURCE is not set to "1", the CMake target
-# is wired up as an IMPORTED library that just re-exposes the prebuilt .lib
-# and .dll. The companion WebView2 loader is shipped alongside the DLL, so
-# the prebuilt path needs no MSVC compile, NuGet restore or C++/WinRT codegen.
-#
-# Important: When this CMakeLists.txt is consumed via Flutter's plugin
-# symlinks (`.plugin_symlinks/flutter_inappwebview_windows/windows/...`),
-# CMAKE_CURRENT_SOURCE_DIR points at the symlink path, which does NOT
-# contain the `prebuilt/` directory. We resolve the real path so the
-# prebuilt lookup succeeds regardless of how the plugin is wired in.
-# =========================================================================
-# Resolve symlinks to find the actual plugin source directory.
-get_filename_component(_PLUGIN_REAL_SOURCE_DIR
-    "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
-
+# Match the loader shipped with the WebView2 SDK to the app's target architecture.
 if(CMAKE_VS_PLATFORM_NAME)
   string(TOLOWER "${CMAKE_VS_PLATFORM_NAME}" _WINDOWS_ARCH)
 elseif(FLUTTER_TARGET_PLATFORM MATCHES "^windows-(x64|arm64)$")
@@ -58,53 +40,25 @@ if(_WINDOWS_ARCH STREQUAL "win32")
   set(_WINDOWS_ARCH "x86")
 endif()
 
-set(FLUTTER_INAPPWEBVIEW_WINDOWS_USE_PREBUILT_DLL FALSE)
-if(NOT "$ENV{FLUTTER_INAPPWEBVIEW_WINDOWS_FROM_SOURCE}" STREQUAL "1"
-   AND NOT include_flutter_inappwebview_windows_tests)
-  # Visual Studio is multi-config, so CMAKE_BUILD_TYPE may be empty.
-  set(_PREBUILT_CANDIDATE_CONFIGS Release Profile Debug "${CMAKE_BUILD_TYPE}")
-  list(REMOVE_DUPLICATES _PREBUILT_CANDIDATE_CONFIGS)
-  foreach(_cfg IN LISTS _PREBUILT_CANDIDATE_CONFIGS)
-    set(_prebuilt_dir "${_PLUGIN_REAL_SOURCE_DIR}/prebuilt/${_WINDOWS_ARCH}/${_cfg}")
-    if(EXISTS "${_prebuilt_dir}/${PLUGIN_NAME}.dll"
-       AND EXISTS "${_prebuilt_dir}/${PLUGIN_NAME}.lib"
-       AND EXISTS "${_prebuilt_dir}/WebView2Loader.dll"
-       AND EXISTS "${_prebuilt_dir}/WebView2-LICENSE.txt"
-       AND EXISTS "${_prebuilt_dir}/WebView2-NOTICE.txt")
-      set(FLUTTER_INAPPWEBVIEW_WINDOWS_USE_PREBUILT_DLL TRUE)
-      set(FLUTTER_INAPPWEBVIEW_WINDOWS_PREBUILT_DLL "${_prebuilt_dir}/${PLUGIN_NAME}.dll")
-      set(FLUTTER_INAPPWEBVIEW_WINDOWS_PREBUILT_LIB "${_prebuilt_dir}/${PLUGIN_NAME}.lib")
-      set(_WEBVIEW2_LOADER "${_prebuilt_dir}/WebView2Loader.dll")
-      set(_WEBVIEW2_LICENSE "${_prebuilt_dir}/WebView2-LICENSE.txt")
-      set(_WEBVIEW2_NOTICE "${_prebuilt_dir}/WebView2-NOTICE.txt")
-      break()
-    endif()
-  endforeach()
+find_program(NUGET nuget)
+if(NOT NUGET)
+  message(FATAL_ERROR "Building flutter_inappwebview_windows requires NuGet. See https://inappwebview.dev/docs/intro#setup-windows")
 endif()
 
-if(FLUTTER_INAPPWEBVIEW_WINDOWS_USE_PREBUILT_DLL)
-  message(STATUS "flutter_inappwebview_windows: using prebuilt DLL at ${FLUTTER_INAPPWEBVIEW_WINDOWS_PREBUILT_DLL}")
-else()
-  find_program(NUGET nuget)
-  if(NOT NUGET)
-    message(FATAL_ERROR "Building flutter_inappwebview_windows from source requires NuGet. See https://inappwebview.dev/docs/intro#setup-windows")
-  endif()
-
-  set(_WEBVIEW2_PACKAGE_DIR "${CMAKE_BINARY_DIR}/packages/Microsoft.Web.WebView2")
-  set(_WEBVIEW2_LOADER "${_WEBVIEW2_PACKAGE_DIR}/build/native/${_WINDOWS_ARCH}/WebView2Loader.dll")
-  set(_WEBVIEW2_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/WebView2-LICENSE.txt")
-  set(_WEBVIEW2_NOTICE "${CMAKE_CURRENT_BINARY_DIR}/WebView2-NOTICE.txt")
-  add_custom_target(${PROJECT_NAME}_DEPS ALL
-    COMMAND "${NUGET}" install Microsoft.Windows.ImplementationLibrary -Version ${WIL_VERSION} -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/packages"
-    COMMAND "${NUGET}" install Microsoft.Windows.CppWinRT -Version ${CPP_WINRT_VERSION} -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/packages"
-    COMMAND "${NUGET}" install Microsoft.Web.WebView2 -Version ${WEBVIEW_VERSION} -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/packages"
-    COMMAND "${NUGET}" install nlohmann.json -Version ${NLOHMANN_JSON_VERSION} -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/packages"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_WEBVIEW2_PACKAGE_DIR}/LICENSE.txt" "${_WEBVIEW2_LICENSE}"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_WEBVIEW2_PACKAGE_DIR}/NOTICE.txt" "${_WEBVIEW2_NOTICE}"
-    BYPRODUCTS "${_WEBVIEW2_LICENSE}" "${_WEBVIEW2_NOTICE}"
-    VERBATIM
-  )
-endif()
+set(_WEBVIEW2_PACKAGE_DIR "${CMAKE_BINARY_DIR}/packages/Microsoft.Web.WebView2")
+set(_WEBVIEW2_LOADER "${_WEBVIEW2_PACKAGE_DIR}/build/native/${_WINDOWS_ARCH}/WebView2Loader.dll")
+set(_WEBVIEW2_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/WebView2-LICENSE.txt")
+set(_WEBVIEW2_NOTICE "${CMAKE_CURRENT_BINARY_DIR}/WebView2-NOTICE.txt")
+add_custom_target(${PROJECT_NAME}_DEPS
+  COMMAND "${NUGET}" install Microsoft.Windows.ImplementationLibrary -Version ${WIL_VERSION} -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/packages"
+  COMMAND "${NUGET}" install Microsoft.Windows.CppWinRT -Version ${CPP_WINRT_VERSION} -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/packages"
+  COMMAND "${NUGET}" install Microsoft.Web.WebView2 -Version ${WEBVIEW_VERSION} -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/packages"
+  COMMAND "${NUGET}" install nlohmann.json -Version ${NLOHMANN_JSON_VERSION} -ExcludeVersion -OutputDirectory "${CMAKE_BINARY_DIR}/packages"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_WEBVIEW2_PACKAGE_DIR}/LICENSE.txt" "${_WEBVIEW2_LICENSE}"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_WEBVIEW2_PACKAGE_DIR}/NOTICE.txt" "${_WEBVIEW2_NOTICE}"
+  BYPRODUCTS "${_WEBVIEW2_LOADER}" "${_WEBVIEW2_LICENSE}" "${_WEBVIEW2_NOTICE}"
+  VERBATIM
+)
 
 # Any new source files that you add to the plugin should be added here.
 list(APPEND PLUGIN_SOURCES
@@ -319,36 +273,14 @@ list(APPEND PLUGIN_SOURCES
 
 # Define the plugin library target. Its name must not be changed (see comment
 # on PLUGIN_NAME above).
-if(FLUTTER_INAPPWEBVIEW_WINDOWS_USE_PREBUILT_DLL)
-  # IMPORTED target — re-exposes the prebuilt .lib/.dll without compiling any
-  # source files. The downstream Flutter Windows toolchain links the consuming
-  # app against this target and copies the .dll into the bundle via the
-  # bundled_libraries hook further down. `GLOBAL` makes the target visible
-  # to the consumer's CMakeLists so `$<TARGET_FILE:${PLUGIN_NAME}>` resolves
-  # correctly when Flutter's generated_plugins.cmake lists it in
-  # PLUGIN_BUNDLED_LIBRARIES.
-  add_library(${PLUGIN_NAME} SHARED IMPORTED GLOBAL)
-  set_target_properties(${PLUGIN_NAME} PROPERTIES
-    IMPORTED_LOCATION "${FLUTTER_INAPPWEBVIEW_WINDOWS_PREBUILT_DLL}"
-    IMPORTED_IMPLIB   "${FLUTTER_INAPPWEBVIEW_WINDOWS_PREBUILT_LIB}"
-    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include"
-  )
-else()
-  add_library(${PLUGIN_NAME} SHARED
-    "include/flutter_inappwebview_windows/flutter_inappwebview_windows_plugin_c_api.h"
-    "flutter_inappwebview_windows_plugin_c_api.cpp"
-    ${PLUGIN_SOURCES}
-  )
-  # Ensure NuGet-restore custom target runs before the plugin library is built.
-  # The Visual Studio generator picked this up implicitly; Ninja needs the
-  # explicit edge or it tries to compile before packages/ exists.
-  add_dependencies(${PLUGIN_NAME} ${PROJECT_NAME}_DEPS)
+add_library(${PLUGIN_NAME} SHARED
+  "include/flutter_inappwebview_windows/flutter_inappwebview_windows_plugin_c_api.h"
+  "flutter_inappwebview_windows_plugin_c_api.cpp"
+  ${PLUGIN_SOURCES}
+)
+add_dependencies(${PLUGIN_NAME} ${PROJECT_NAME}_DEPS)
 
-  # Apply per-file compile flags / additional sources for texture support.
-  # (See below; this block must run only in source-build mode.)
-endif()
-
-if(NOT FLUTTER_INAPPWEBVIEW_WINDOWS_USE_PREBUILT_DLL AND NOT FLUTTER_WEBVIEW_WINDOWS_USE_TEXTURE_FALLBACK)
+if(NOT FLUTTER_WEBVIEW_WINDOWS_USE_TEXTURE_FALLBACK)
   message(STATUS "Building with D3D texture support.")
   target_compile_definitions("${PLUGIN_NAME}" PRIVATE
     HAVE_FLUTTER_D3D_TEXTURE
@@ -357,7 +289,7 @@ if(NOT FLUTTER_INAPPWEBVIEW_WINDOWS_USE_PREBUILT_DLL AND NOT FLUTTER_WEBVIEW_WIN
     "custom_platform_view/texture_bridge_gpu.cc"
     "custom_platform_view/texture_bridge_gpu.h"
   )
-elseif(NOT FLUTTER_INAPPWEBVIEW_WINDOWS_USE_PREBUILT_DLL)
+else()
   message(STATUS "Building with fallback PixelBuffer texture.")
   target_sources("${PLUGIN_NAME}" PRIVATE
     "custom_platform_view/texture_bridge_fallback.cc"
@@ -395,37 +327,27 @@ function(FLUTTER_INAPPWEBVIEW_WINDOWS_APPLY_STANDARD_SETTINGS TARGET)
     "_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS")
 endfunction()
 
-# In source-build mode we apply compile options and link NuGet targets here;
-# in prebuilt-DLL mode the target is IMPORTED so these don't apply.
-if(NOT FLUTTER_INAPPWEBVIEW_WINDOWS_USE_PREBUILT_DLL)
-  flutter_inappwebview_windows_apply_standard_settings(${PLUGIN_NAME})
-
-  target_link_libraries(${PLUGIN_NAME} PRIVATE "${_WEBVIEW2_PACKAGE_DIR}/build/native/Microsoft.Web.WebView2.targets")
-  target_link_libraries(${PLUGIN_NAME} PRIVATE ${CMAKE_BINARY_DIR}/packages/Microsoft.Windows.ImplementationLibrary/build/native/Microsoft.Windows.ImplementationLibrary.targets)
-  target_link_libraries(${PLUGIN_NAME} PRIVATE ${CMAKE_BINARY_DIR}/packages/nlohmann.json/build/native/nlohmann.json.targets)
-endif()
+flutter_inappwebview_windows_apply_standard_settings(${PLUGIN_NAME})
 
 # Symbols are hidden by default to reduce the chance of accidental conflicts
 # between plugins. This should not be removed; any symbols that should be
 # exported should be explicitly exported with the FLUTTER_PLUGIN_EXPORT macro.
-# These are no-ops on IMPORTED targets (which is fine; the prebuilt DLL was
-# already built with these settings at prebuild time).
 set_target_properties(${PLUGIN_NAME} PROPERTIES
   CXX_VISIBILITY_PRESET hidden)
-if(NOT FLUTTER_INAPPWEBVIEW_WINDOWS_USE_PREBUILT_DLL)
-  target_compile_definitions(${PLUGIN_NAME} PRIVATE FLUTTER_PLUGIN_IMPL)
-endif()
+target_compile_definitions(${PLUGIN_NAME} PRIVATE FLUTTER_PLUGIN_IMPL)
 
-# Source include directories and library dependencies. Add any plugin-specific
-# dependencies here. INTERFACE-only properties work on IMPORTED targets.
 target_include_directories(${PLUGIN_NAME} INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
-if(NOT FLUTTER_INAPPWEBVIEW_WINDOWS_USE_PREBUILT_DLL)
-  target_link_libraries(${PLUGIN_NAME} PRIVATE flutter flutter_wrapper_plugin)
-endif()
+target_link_libraries(${PLUGIN_NAME} PRIVATE
+  flutter
+  flutter_wrapper_plugin
+  "${_WEBVIEW2_PACKAGE_DIR}/build/native/Microsoft.Web.WebView2.targets"
+  "${CMAKE_BINARY_DIR}/packages/Microsoft.Windows.ImplementationLibrary/build/native/Microsoft.Windows.ImplementationLibrary.targets"
+  "${CMAKE_BINARY_DIR}/packages/nlohmann.json/build/native/nlohmann.json.targets"
+)
 
-# Flutter adds the plugin DLL itself. Bundle the loader and distribution
-# notices next to it for both source and prebuilt builds.
+# Flutter adds the plugin DLL itself. Bundle the loader and its distribution
+# notices next to it.
 set(flutter_inappwebview_windows_bundled_libraries
   "${_WEBVIEW2_LOADER}"
   "${_WEBVIEW2_LICENSE}"

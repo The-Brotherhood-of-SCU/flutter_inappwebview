@@ -1,3 +1,7 @@
+## Unreleased
+
+- Build the Windows plugin from source as part of the Flutter app build. NuGet supplies the WebView2 loader for the app bundle.
+
 ## 0.7.0-beta.4
 
 - Ship a prebuilt Windows DLL at `windows/prebuilt/x64/Release/flutter_inappwebview_windows_plugin.dll` (+ `.lib` / `.pdb`). When this artifact is present, the CMake build wires up the plugin as an `IMPORTED` target and skips recompiling the 224 C/C++ sources — dramatically shortening downstream Flutter app build times on Windows.

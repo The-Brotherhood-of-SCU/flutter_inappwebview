@@ -82,57 +82,30 @@ The platform packages resolve from the same Git checkout.
 - [Windows](https://inappwebview.dev/docs/intro/#setup-windows)
 - [Web](https://inappwebview.dev/docs/intro/#setup-web)
 
-## Prebuilt binaries (Android & Windows)
+## Android prebuilt AAR
 
-This fork ships **precompiled native binaries** so downstream Flutter apps do
-not have to recompile the plugin's platform code on every clean build.
+A release AAR is committed at
+`flutter_inappwebview_android/android/prebuilt/release/flutter_inappwebview_android-release.aar`.
+When present, Gradle resolves the AAR from the in-repository Maven cache.
 
-- **Android:** a release AAR is committed at
-  `flutter_inappwebview_android/android/prebuilt/release/flutter_inappwebview_android-release.aar`.
-  When this file is present, `android/build.gradle` skips compiling the
-  plugin's 167 Java sources and consumes the prebuilt AAR via `implementation files(...)`.
-- **Windows:** the x64 release DLL, import library and `WebView2Loader.dll` are committed at
-  `flutter_inappwebview_windows/windows/prebuilt/x64/Release/`.
-  CMake imports the plugin and bundles the loader with the consuming app.
-  This path skips MSVC compilation, NuGet restore and C++/WinRT code generation.
-  Windows still needs the [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution).
-
-### Opting out of the prebuilt path
-
-If you need to hack on the native code (or you don't trust the prebuilt
-artifacts), force a clean source rebuild:
+To compile the Android plugin from source, set the environment variable or
+pass the Gradle property:
 
 ```bash
-# Android — environment variable or Gradle property
 export FLUTTER_INAPPWEBVIEW_ANDROID_FROM_SOURCE=1
 # or:
 cd my_app && ./gradlew -PflutterInAppWebViewAndroidFromSource :app:assembleRelease
-
-# Windows — environment variable (no spaces, exact value "1")
-export FLUTTER_INAPPWEBVIEW_WINDOWS_FROM_SOURCE=1
-flutter build windows --release
 ```
 
-In PowerShell, set `$env:FLUTTER_INAPPWEBVIEW_WINDOWS_FROM_SOURCE = '1'`
-before running the Windows build.
+To regenerate the AAR after changing Android native code, run
+`bash tool/prebuild_android.sh` with the JDK, Android SDK and Flutter SDK installed.
 
-### Regenerating the prebuilts
+## Building on Windows
 
-When you change the native code, regenerate the prebuilts with the script
-for each platform:
-
-```bash
-# Android (requires JDK + Android SDK + Flutter SDK)
-bash tool/prebuild_android.sh
-
-# Windows x64 (requires Flutter, Visual Studio with C++ workload and NuGet)
-pwsh flutter_inappwebview_windows/tool/prebuild_windows.ps1
-# or on CI:
-bash flutter_inappwebview_windows/tool/prebuild_windows.sh
-```
-
-The script writes the new artifacts directly into the `prebuilt/...` directories
-that are committed to the repo.
+`flutter build windows` compiles the plugin with the consuming app. Install
+Visual Studio with the Desktop development with C++ workload and put NuGet on
+`PATH`. The build restores and bundles `WebView2Loader.dll`. Running the app
+requires the WebView2 Runtime. [Microsoft WebView2 distribution guide](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution)
 
 ## Support
 
