@@ -48,6 +48,7 @@ import com.pichillilorenzo.flutter_inappwebview_android.types.URLRequest;
 import com.pichillilorenzo.flutter_inappwebview_android.types.WebResourceErrorExt;
 import com.pichillilorenzo.flutter_inappwebview_android.types.WebResourceRequestExt;
 import com.pichillilorenzo.flutter_inappwebview_android.types.WebResourceResponseExt;
+import com.pichillilorenzo.flutter_inappwebview_android.types.WebViewAssetLoaderExt;
 import com.pichillilorenzo.flutter_inappwebview_android.webview.WebViewChannelDelegate;
 
 import java.io.ByteArrayInputStream;
@@ -55,6 +56,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.regex.Matcher;
 
 public class InAppWebViewClient extends WebViewClient {
@@ -640,10 +642,11 @@ public class InAppWebViewClient extends WebViewClient {
   public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequestExt request) {
     final InAppWebView webView = (InAppWebView) view;
 
-    if (webView.webViewAssetLoaderExt != null && webView.webViewAssetLoaderExt.loader != null) {
+    final WebViewAssetLoaderExt assetLoader = webView.webViewAssetLoaderExt;
+    if (assetLoader != null && assetLoader.loader != null) {
       try {
         final Uri uri = Uri.parse(request.getUrl());
-        WebResourceResponse webResourceResponse = webView.webViewAssetLoaderExt.loader.shouldInterceptRequest(uri);
+        WebResourceResponse webResourceResponse = assetLoader.loader.shouldInterceptRequest(uri);
         if (webResourceResponse != null) {
           return webResourceResponse;
         }
@@ -652,14 +655,18 @@ public class InAppWebViewClient extends WebViewClient {
       }
     }
 
+    final WebViewChannelDelegate delegate = webView.channelDelegate;
     if (webView.customSettings.useShouldInterceptRequest) {
       WebResourceResponseExt response = null;
-      if (webView.channelDelegate != null) {
+      if (delegate != null) {
         try {
-          response = webView.channelDelegate.shouldInterceptRequest(request);
+          response = delegate.shouldInterceptRequest(request);
+        } catch (CancellationException e) {
+          return new WebResourceResponse("", "", null);
         } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
           Log.e(LOG_TAG, "", e);
-          return null;
+          return new WebResourceResponse("", "", null);
         }
       }
 
@@ -691,12 +698,15 @@ public class InAppWebViewClient extends WebViewClient {
 
     if (webView.customSettings.resourceCustomSchemes != null && webView.customSettings.resourceCustomSchemes.contains(scheme)) {
       CustomSchemeResponse customSchemeResponse = null;
-      if (webView.channelDelegate != null) {
+      if (delegate != null) {
         try {
-          customSchemeResponse = webView.channelDelegate.onLoadResourceWithCustomScheme(request);
+          customSchemeResponse = delegate.onLoadResourceWithCustomScheme(request);
+        } catch (CancellationException e) {
+          return new WebResourceResponse("", "", null);
         } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
           Log.e(LOG_TAG, "", e);
-          return null;
+          return new WebResourceResponse("", "", null);
         }
       }
 

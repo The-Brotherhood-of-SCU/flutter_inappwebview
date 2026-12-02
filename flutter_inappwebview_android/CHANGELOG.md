@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Complete pending screenshots on WebView disposal and handle bitmap allocation, scaling and compression failures [#2908](https://github.com/pichillilorenzo/flutter_inappwebview/pull/2908).
+- Cancel pending resource callbacks on disposal and cap waits for Dart replies at five seconds [#2888](https://github.com/pichillilorenzo/flutter_inappwebview/issues/2888).
 - Handle renderer termination while an `InAppWebView` is being disposed [#2945](https://github.com/pichillilorenzo/flutter_inappwebview/issues/2945).
 - Guard against a WebView provider cast failure when applying algorithmic darkening [#2893](https://github.com/pichillilorenzo/flutter_inappwebview/issues/2893).
 - Use Gradle property assignment syntax when registering the prebuilt AAR repository [#2942](https://github.com/pichillilorenzo/flutter_inappwebview/issues/2942).

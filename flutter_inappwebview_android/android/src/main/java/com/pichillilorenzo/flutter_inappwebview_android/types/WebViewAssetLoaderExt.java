@@ -10,7 +10,6 @@ import androidx.annotation.Nullable;
 import androidx.webkit.WebViewAssetLoader;
 
 import com.pichillilorenzo.flutter_inappwebview_android.InAppWebViewFlutterPlugin;
-import com.pichillilorenzo.flutter_inappwebview_android.Util;
 
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -18,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 
 import io.flutter.plugin.common.MethodChannel;
 
@@ -106,7 +106,7 @@ public class WebViewAssetLoaderExt implements Disposable {
     @NonNull
     public String id;
     @Nullable
-    public PathHandlerExtChannelDelegate channelDelegate;
+    public volatile PathHandlerExtChannelDelegate channelDelegate;
 
     public PathHandlerExt(@NonNull String id, @NonNull InAppWebViewFlutterPlugin plugin) {
       this.id = id;
@@ -117,14 +117,18 @@ public class WebViewAssetLoaderExt implements Disposable {
     @Nullable
     @Override
     public WebResourceResponse handle(@NonNull String path) {
-      if (channelDelegate != null) {
+      PathHandlerExtChannelDelegate delegate = channelDelegate;
+      if (delegate != null) {
         WebResourceResponseExt response = null;
 
         try {
-          response = channelDelegate.handle(path);
+          response = delegate.handle(path);
+        } catch (CancellationException e) {
+          return new WebResourceResponse("", "", null);
         } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
           Log.e(LOG_TAG, "", e);
-          return null;
+          return new WebResourceResponse("", "", null);
         }
 
         if (response != null) {
@@ -192,12 +196,10 @@ public class WebViewAssetLoaderExt implements Disposable {
 
     @Nullable
     public WebResourceResponseExt handle(String path) throws InterruptedException {
-      MethodChannel channel = getChannel();
-      if (channel == null) return null;
       final SyncHandleCallback callback = new SyncHandleCallback();
       Map<String, Object> obj = new HashMap<>();
       obj.put("path", path);
-      return Util.invokeMethodAndWaitResult(channel, "handle", obj, callback);
+      return invokeMethodAndWaitResult("handle", obj, callback);
     }
 
     @Override
