@@ -91,11 +91,11 @@ not have to recompile the plugin's platform code on every clean build.
   `flutter_inappwebview_android/android/prebuilt/release/flutter_inappwebview_android-release.aar`.
   When this file is present, `android/build.gradle` skips compiling the
   plugin's 167 Java sources and consumes the prebuilt AAR via `implementation files(...)`.
-- **Windows:** a release DLL + `.lib` (+ optional `.pdb`) is committed at
+- **Windows:** the x64 release DLL, import library and `WebView2Loader.dll` are committed at
   `flutter_inappwebview_windows/windows/prebuilt/x64/Release/`.
-  When these files are present, `windows/CMakeLists.txt` wires up the plugin
-  as a CMake `IMPORTED` target — no MSVC compile, no NuGet restore, no
-  C++/WinRT codegen.
+  CMake imports the plugin and bundles the loader with the consuming app.
+  This path skips MSVC compilation, NuGet restore and C++/WinRT code generation.
+  Windows still needs the [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution).
 
 ### Opting out of the prebuilt path
 
@@ -113,6 +113,9 @@ export FLUTTER_INAPPWEBVIEW_WINDOWS_FROM_SOURCE=1
 flutter build windows --release
 ```
 
+In PowerShell, set `$env:FLUTTER_INAPPWEBVIEW_WINDOWS_FROM_SOURCE = '1'`
+before running the Windows build.
+
 ### Regenerating the prebuilts
 
 When you change the native code, regenerate the prebuilts with the script
@@ -122,7 +125,7 @@ for each platform:
 # Android (requires JDK + Android SDK + Flutter SDK)
 bash tool/prebuild_android.sh
 
-# Windows (requires Visual Studio with C++ workload, CMake >= 3.14, NuGet)
+# Windows x64 (requires Flutter, Visual Studio with C++ workload and NuGet)
 pwsh flutter_inappwebview_windows/tool/prebuild_windows.ps1
 # or on CI:
 bash flutter_inappwebview_windows/tool/prebuild_windows.sh
