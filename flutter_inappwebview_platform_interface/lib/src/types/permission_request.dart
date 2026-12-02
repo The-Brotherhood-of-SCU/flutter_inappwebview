@@ -9,6 +9,28 @@ import 'enum_method.dart';
 
 part 'permission_request.g.dart';
 
+List<PermissionResourceType> _deserializePermissionResources(
+  List<dynamic> resources, {
+  EnumMethod? enumMethod,
+}) {
+  return resources
+      .map(
+        (resource) => switch (enumMethod ?? EnumMethod.nativeValue) {
+          EnumMethod.nativeValue => PermissionResourceType.fromNativeValue(
+            resource,
+          ),
+          EnumMethod.value => PermissionResourceType.fromValue(
+            resource is String ? resource : null,
+          ),
+          EnumMethod.name => PermissionResourceType.byName(
+            resource is String ? resource : null,
+          ),
+        },
+      )
+      .whereType<PermissionResourceType>()
+      .toList();
+}
+
 ///Class that represents the response used by the [PlatformWebViewCreationParams.onPermissionRequest] event.
 @ExchangeableObject()
 class PermissionRequest_ {
@@ -17,8 +39,11 @@ class PermissionRequest_ {
 
   ///List of resources the web content wants to access.
   ///
-  ///**NOTE for iOS, macOS and Windows**: this list will have only 1 element and will be used by the [PermissionResponse.action]
-  ///as the resource to consider when applying the corresponding action.
+  ///Unrecognized resource values are omitted during deserialization.
+  ///
+  ///On iOS, macOS and Windows, the native request carries one resource, to
+  ///which [PermissionResponse.action] applies.
+  @ExchangeableObjectProperty(deserializer: _deserializePermissionResources)
   List<PermissionResourceType_> resources;
 
   ///The frame that initiates the request in the web view.

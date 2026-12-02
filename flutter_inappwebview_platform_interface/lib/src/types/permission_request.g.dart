@@ -16,8 +16,10 @@ class PermissionRequest {
 
   ///List of resources the web content wants to access.
   ///
-  ///**NOTE for iOS, macOS and Windows**: this list will have only 1 element and will be used by the [PermissionResponse.action]
-  ///as the resource to consider when applying the corresponding action.
+  ///Unrecognized resource values are omitted during deserialization.
+  ///
+  ///On iOS, macOS and Windows, the native request carries one resource, to
+  ///which [PermissionResponse.action] applies.
   List<PermissionResourceType> resources;
   PermissionRequest({
     this.frame,
@@ -41,14 +43,9 @@ class PermissionRequest {
       origin: WebUri(map['origin']),
     );
     if (map['resources'] != null) {
-      instance.resources = List<PermissionResourceType>.from(
-        map['resources'].map(
-          (e) => switch (enumMethod ?? EnumMethod.nativeValue) {
-            EnumMethod.nativeValue => PermissionResourceType.fromNativeValue(e),
-            EnumMethod.value => PermissionResourceType.fromValue(e),
-            EnumMethod.name => PermissionResourceType.byName(e),
-          }!,
-        ),
+      instance.resources = _deserializePermissionResources(
+        map['resources'],
+        enumMethod: enumMethod,
       );
     }
     return instance;
