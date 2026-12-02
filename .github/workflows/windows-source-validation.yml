@@ -1,0 +1,71 @@
+name: Windows source validation
+
+on:
+  push:
+    branches:
+      - ci/windows-validation-2e7e86a3f
+
+permissions:
+  contents: read
+
+jobs:
+  windows-source-validation:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Flutter SDK
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = (Get-Content .fvmrc -Raw | ConvertFrom-Json).flutter
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter-sdk'
+          git clone --depth 1 --branch "$version" https://github.com/flutter/flutter.git "$sdk"
+          Join-Path $sdk 'bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & (Join-Path $sdk 'bin/flutter.bat') --version
+          & (Join-Path $sdk 'bin/flutter.bat') precache --windows
+          Get-Command nuget | Select-Object -ExpandProperty Source
+
+      - name: Run Windows Dart regression tests
+        working-directory: flutter_inappwebview_windows
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          flutter pub get
+          flutter test --no-pub
+
+      - name: Build the example from source
+        working-directory: flutter_inappwebview_windows/example
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          flutter pub get
+          flutter build windows --release --no-pub
+
+      - name: Ensure the WebView2 Runtime is installed
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $roots = @(
+            (Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft/EdgeWebView/Application'),
+            (Join-Path $env:LOCALAPPDATA 'Microsoft/EdgeWebView/Application')
+          )
+          $runtime = $roots | ForEach-Object {
+            Get-ChildItem -LiteralPath $_ -Filter 'msedgewebview2.exe' -File -Recurse -ErrorAction SilentlyContinue
+          } | Select-Object -First 1
+          if ($runtime) {
+            Write-Host "WebView2 Runtime version $($runtime.VersionInfo.ProductVersion)"
+          } else {
+            $installer = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebView2Setup.exe'
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $installer
+            $process = Start-Process -FilePath $installer -ArgumentList '/silent', '/install' -Wait -PassThru
+            if ($process.ExitCode -ne 0) {
+              throw "WebView2 Runtime install failed with exit code $($process.ExitCode)"
+            }
+          }
+
+      - name: Verify packaged loader and multi-window WebView lifecycle
+        run: ./tool/windows_validation.ps1
