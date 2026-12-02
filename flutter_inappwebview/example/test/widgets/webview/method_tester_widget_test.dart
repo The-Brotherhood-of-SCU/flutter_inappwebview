@@ -19,11 +19,24 @@ void main() {
         ),
       );
 
-      expect(find.textContaining('Method Tester'), findsOneWidget);
-      expect(find.byType(TextField), findsOneWidget);
+      final searchField = find.byType(TextField);
+      expect(searchField, findsOneWidget);
+      expect(
+        tester.widget<TextField>(searchField).decoration?.hintText,
+        matches(RegExp(r'^Search \d+ methods\.\.\.$')),
+      );
       expect(
         find.textContaining('WebView controller not available'),
         findsOneWidget,
+      );
+
+      final executeButtons = tester.widgetList<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Execute'),
+      );
+      expect(executeButtons, isNotEmpty);
+      expect(
+        executeButtons.map((button) => button.onPressed),
+        everyElement(isNull),
       );
     });
   });

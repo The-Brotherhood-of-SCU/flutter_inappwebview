@@ -26,7 +26,7 @@ void main() {
       await tester.pumpWidget(createWidget());
 
       expect(find.text('No events logged yet'), findsOneWidget);
-      expect(find.byType(ListView), findsNothing);
+      expect(find.byType(SliverList), findsNothing);
     });
 
     testWidgets('displays events in list', (tester) async {
@@ -42,7 +42,13 @@ void main() {
       await tester.pump();
 
       expect(find.text('Page loaded'), findsOneWidget);
-      expect(find.byType(ListView), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text('Page loaded'),
+          matching: find.byType(SliverList),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('shows clear button in header', (tester) async {
@@ -206,19 +212,27 @@ void main() {
           message: 'Error message',
         ),
       );
+      eventLogProvider.addEvent(
+        EventLogEntry(
+          timestamp: DateTime.now(),
+          eventType: EventType.navigation,
+          message: 'Navigation message',
+        ),
+      );
 
       await tester.pumpWidget(createWidget());
       await tester.pump();
 
-      // Find Container with error color
-      final container = tester.widget<Container>(
-        find
-            .ancestor(of: find.text('error'), matching: find.byType(Container))
-            .first,
-      );
+      Color? badgeColor(String message) {
+        final tile = tester.widget<ExpansionTile>(
+          find.widgetWithText(ExpansionTile, message),
+        );
+        final badge = tile.leading as Container;
+        return (badge.decoration as BoxDecoration).color;
+      }
 
-      final decoration = container.decoration as BoxDecoration;
-      expect(decoration.color, Colors.red.shade50);
+      expect(badgeColor('Error message'), Colors.red.shade100);
+      expect(badgeColor('Navigation message'), Colors.blue.shade100);
     });
   });
 }
